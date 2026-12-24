@@ -2,12 +2,16 @@
   "name": "desksnap",
   "private": true,
   "version": "0.1.0",
+  "description": "Save and restore your Windows desktop layout with one click",
+  "author": "zay",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

@@ -1,7 +1,9 @@
 [package]
 name = "desksnap"
 version = "0.1.0"
-description = "Lokale Desktop-Snapshots für Windows"
+description = "Save and restore your Windows desktop layout with one click"
+authors = ["zay"]
+license = "MIT"
 edition = "2021"
 
 [build-dependencies]
