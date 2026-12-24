@@ -4,6 +4,41 @@
   color-scheme: dark;
 }
 
+/* Farben nach dem Dark Theme von Windows 11 (Fluent). */
 @theme {
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --color-base: #202020;
+  --color-layer: #272727;
+  --color-card: #2d2d2d;
+  --color-card-hover: #353535;
+  --color-line: #3d3d3d;
+  --color-ink: #ffffff;
+  --color-muted: #c5c5c5;
+  --color-accent: #4cc2ff;
+  --color-accent-hover: #47b1e8;
+  --color-on-accent: #000000;
+  --color-warn: #fce100;
+  --color-warn-bg: #433519;
+  --color-error: #ff99a4;
+  --color-error-bg: #442726;
+  --color-ok: #6ccb5f;
+  --color-ok-bg: #393d1b;
+}
+
+@layer base {
+  body {
+    user-select: none;
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 1px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #6e6e6e transparent;
+  }
 }
