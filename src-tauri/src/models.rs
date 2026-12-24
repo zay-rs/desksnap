@@ -34,6 +34,10 @@ pub struct WindowEntry {
     pub app_id: Option<String>,
     /// Sichtbare Position; bei minimierten Fenstern die Position nach dem Wiederherstellen.
     pub rect: Rect,
+    /// Sichtbarer Bereich ohne die unsichtbaren Ränder von Windows 11, nur zur Anzeige.
+    /// Fehlt bei minimierten Fenstern und in Profilen aus älteren Versionen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_rect: Option<Rect>,
     /// Position im nicht maximierten Zustand.
     pub restore_rect: Rect,
     /// Zusammen mit `is_minimized`: Das Fenster kehrt maximiert zurück.

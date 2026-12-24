@@ -21,6 +21,8 @@ export interface WindowEntry {
   processName: string;
   appId?: string;
   rect: Rect;
+  /** Ohne unsichtbare Fensterränder. Fehlt bei minimierten Fenstern und älteren Profilen. */
+  visibleRect?: Rect;
   restoreRect: Rect;
   isMaximized: boolean;
   isMinimized: boolean;

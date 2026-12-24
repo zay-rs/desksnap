@@ -5,7 +5,7 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, HWND, LPARAM, PROPERTYKEY, RECT, TRUE},
         Graphics::{
-            Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
+            Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS},
             Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST},
         },
         Storage::Packaging::Appx::GetApplicationUserModelId,
@@ -80,6 +80,15 @@ pub fn window_rect(hwnd: HWND) -> Option<Rect> {
     Some(rect.into())
 }
 
+pub fn placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {
+    let mut placement = WINDOWPLACEMENT {
+        length: size_of::<WINDOWPLACEMENT>() as u32,
+        ..Default::default()
+    };
+    unsafe { GetWindowPlacement(hwnd, &mut placement) }.ok()?;
+    Some(placement)
+}
+
 fn is_user_window(hwnd: HWND) -> bool {
     if !unsafe { IsWindowVisible(hwnd) }.as_bool() || process_id(hwnd) == std::process::id() {
         return false;
@@ -102,11 +111,7 @@ fn is_user_window(hwnd: HWND) -> bool {
 
 /// `None`, wenn das Fenster inzwischen weg ist oder keiner App zugeordnet werden kann.
 fn describe(hwnd: HWND) -> Option<WindowEntry> {
-    let mut placement = WINDOWPLACEMENT {
-        length: size_of::<WINDOWPLACEMENT>() as u32,
-        ..Default::default()
-    };
-    unsafe { GetWindowPlacement(hwnd, &mut placement) }.ok()?;
+    let placement = placement(hwnd)?;
 
     let (dx, dy) =
         monitors::workspace_offset(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) });
@@ -142,6 +147,11 @@ fn describe(hwnd: HWND) -> Option<WindowEntry> {
         process_name,
         app_id,
         rect,
+        visible_rect: if is_minimized {
+            None
+        } else {
+            frame_bounds(hwnd)
+        },
         restore_rect,
         is_maximized,
         is_minimized,
@@ -209,6 +219,22 @@ fn window_app_id(hwnd: HWND) -> Option<String> {
         CoTaskMemFree(Some(text.0.cast()));
         id.filter(|id| !id.is_empty())
     }
+}
+
+/// Fensterrahmen, wie er zu sehen ist. `GetWindowRect` zählt die unsichtbaren
+/// Ränder zum Greifen mit.
+fn frame_bounds(hwnd: HWND) -> Option<Rect> {
+    let mut bounds = RECT::default();
+    unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&raw mut bounds).cast(),
+            size_of::<RECT>() as u32,
+        )
+    }
+    .ok()?;
+    Some(bounds.into())
 }
 
 fn is_cloaked(hwnd: HWND) -> bool {

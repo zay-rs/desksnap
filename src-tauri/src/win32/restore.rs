@@ -1,5 +1,5 @@
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     thread::sleep,
     time::{Duration, Instant},
@@ -20,12 +20,14 @@ use windows::Win32::{
 };
 
 use super::{
-    capture::{user_windows, window_rect, LiveWindow},
+    capture::{placement, user_windows, window_rect, LiveWindow},
     monitors,
 };
 use crate::models::{Rect, RestoreOutcome, RestoreStatus, WindowEntry};
 
-const LAUNCH_TIMEOUT: Duration = Duration::from_secs(8);
+const LAUNCH_TIMEOUT: Duration = Duration::from_secs(15);
+/// Öffnet das Hauptfenster, auch wenn Steam schon im Infobereich läuft.
+const STEAM_OPEN_MAIN: &str = "steam://open/main";
 const POLL_INTERVAL: Duration = Duration::from_millis(150);
 /// So lange wird ein neues Fenster beobachtet: Splash-Screens verschwinden wieder,
 /// und manche Apps setzen kurz nach dem Start ihre eigene Position.
@@ -195,29 +197,61 @@ fn launch_missing(
 }
 
 fn launch(entry: &WindowEntry) -> Result<(), String> {
-    let mut command = if let Some(app_id) = &entry.app_id {
-        let windir = std::env::var_os("WINDIR").ok_or("%WINDIR% ist nicht gesetzt")?;
-        let mut command = Command::new(Path::new(&windir).join("explorer.exe"));
-        command.arg(format!("shell:AppsFolder\\{app_id}"));
-        command
-    } else {
-        let exe = Path::new(&entry.exe_path);
-        if !exe.is_absolute() || !exe.is_file() {
-            return Err(format!("{} wurde nicht gefunden", entry.exe_path));
-        }
-        let mut command = Command::new(exe);
-        if let Some(dir) = exe.parent() {
-            command.current_dir(dir);
-        }
-        command
-    };
-    command
+    launch_command(entry)?
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map(drop)
-        .map_err(|e| format!("{} konnte nicht gestartet werden: {e}", entry.process_name))
+        .map_err(|e| format!("Die App konnte nicht gestartet werden: {e}"))
+}
+
+fn launch_command(entry: &WindowEntry) -> Result<Command, String> {
+    if let Some(app_id) = &entry.app_id {
+        return open_with_explorer(&format!("shell:AppsFolder\\{app_id}"));
+    }
+    let exe = Path::new(&entry.exe_path);
+    if is_steam(entry) {
+        return match find_steam(exe) {
+            Some(steam) => {
+                let mut command = Command::new(steam);
+                command.arg(STEAM_OPEN_MAIN);
+                Ok(command)
+            }
+            None => open_with_explorer(STEAM_OPEN_MAIN),
+        };
+    }
+    if !exe.is_absolute() || !exe.is_file() {
+        return Err(format!("{} wurde nicht gefunden", entry.exe_path));
+    }
+    let mut command = Command::new(exe);
+    if let Some(dir) = exe.parent() {
+        command.current_dir(dir);
+    }
+    Ok(command)
+}
+
+fn open_with_explorer(target: &str) -> Result<Command, String> {
+    let windir = std::env::var_os("WINDIR").ok_or("%WINDIR% ist nicht gesetzt")?;
+    let mut command = Command::new(Path::new(&windir).join("explorer.exe"));
+    command.arg(target);
+    Ok(command)
+}
+
+/// Steam zeigt seine Fenster über steamwebhelper.exe, das nur steam.exe starten kann.
+fn is_steam(entry: &WindowEntry) -> bool {
+    entry
+        .process_name
+        .eq_ignore_ascii_case("steamwebhelper.exe")
+}
+
+/// steamwebhelper.exe liegt mehrere Ebenen unter steam.exe (bin/cef/cef.win64).
+fn find_steam(helper: &Path) -> Option<PathBuf> {
+    helper
+        .ancestors()
+        .skip(1)
+        .map(|dir| dir.join("steam.exe"))
+        .find(|exe| exe.is_file())
 }
 
 /// Wartet auf die Fenster gestarteter Apps und positioniert sie.
@@ -244,6 +278,12 @@ fn await_launched(
                 && !pending
                     .iter()
                     .any(|p| p.placed.is_some_and(|(hwnd, _)| hwnd == window.hwnd))
+                // Steam zeigt beim Start sekundenlang Anmelde- und Update-Fenster. Sie
+                // gehören demselben Prozess und sind nur am Titel zu unterscheiden.
+                && (!is_steam(&window.entry)
+                    || pending
+                        .iter()
+                        .any(|p| entries[p.index].title == window.entry.title))
         });
         let waiting: Vec<usize> = (0..pending.len())
             .filter(|&i| pending[i].placed.is_none())
@@ -337,14 +377,14 @@ fn place_minimized(hwnd: HWND, entry: &WindowEntry) -> Result<(), String> {
     } else {
         (WPF_ASYNCWINDOWPLACEMENT, SW_SHOWMINNOACTIVE)
     };
-    let placement = WINDOWPLACEMENT {
+    let target = WINDOWPLACEMENT {
         length: size_of::<WINDOWPLACEMENT>() as u32,
         flags,
         showCmd: show.0 as u32,
         rcNormalPosition: normal.into(),
         ..Default::default()
     };
-    unsafe { SetWindowPlacement(hwnd, &placement) }.map_err(describe_error)?;
+    unsafe { SetWindowPlacement(hwnd, &target) }.map_err(describe_error)?;
     if wait_until(1000, || is_placed(hwnd, entry)) {
         Ok(())
     } else {
@@ -399,7 +439,10 @@ fn move_to(hwnd: HWND, target: Rect) -> Result<(), String> {
 
 fn is_placed(hwnd: HWND, entry: &WindowEntry) -> bool {
     if entry.is_minimized {
-        return is_iconic(hwnd);
+        // Windows setzt das Merkmal erst kurz nach dem Minimieren.
+        return is_iconic(hwnd)
+            && placement(hwnd)
+                .is_some_and(|p| p.flags.contains(WPF_RESTORETOMAXIMIZED) == entry.is_maximized);
     }
     if is_iconic(hwnd) || is_zoomed(hwnd) != entry.is_maximized {
         return false;

@@ -5,6 +5,8 @@ import type { MonitorInfo, Rect, WindowEntry } from "../lib/tauri";
 const MAX_HEIGHT = 280;
 /** Rand um die Monitore in Bildschirm-Pixeln. */
 const PADDING = 6;
+/** Kleinere Überstände auf einen Nachbarmonitor werden nicht gezeichnet (Desktop-Pixel). */
+const MIN_PART_SIZE = 16;
 
 interface Props {
   monitors: MonitorInfo[];
@@ -61,7 +63,7 @@ export function MonitorMap({ monitors, windows, highlightedId, onHighlight }: Pr
             <WindowShape
               key={window.id}
               window={window}
-              area={project(visibleRect(window, monitors))}
+              parts={visibleParts(window, monitors).map(project)}
               highlighted={window.id === highlightedId}
               onHighlight={onHighlight}
             />
@@ -84,14 +86,15 @@ export function MonitorMap({ monitors, windows, highlightedId, onHighlight }: Pr
 
 interface WindowShapeProps {
   window: WindowEntry;
-  area: Rect;
+  parts: Rect[];
   highlighted: boolean;
   onHighlight: (id: number | null) => void;
 }
 
-function WindowShape({ window, area, highlighted, onHighlight }: WindowShapeProps) {
+function WindowShape({ window, parts, highlighted, onHighlight }: WindowShapeProps) {
   const name = appName(window.processName);
   const { x, y, width, height } = window.rect;
+  const label = parts[0];
   const state = stateLabel(window);
   const fill = highlighted
     ? "fill-[#17506c] stroke-accent"
@@ -107,15 +110,18 @@ function WindowShape({ window, area, highlighted, onHighlight }: WindowShapeProp
       <title>
         {`${name}${state ? ` (${state.toLowerCase()})` : ""}\n${window.title}\n${width} × ${height} bei ${x}, ${y}`}
       </title>
-      <rect
-        {...area}
-        rx={3}
-        className={fill}
-        strokeWidth={highlighted ? 2 : 1}
-        strokeDasharray={window.isMinimized ? "4 3" : undefined}
-      />
-      {area.width > 28 && area.height > 16 && (
-        <foreignObject {...area} className="pointer-events-none">
+      {parts.map((part, i) => (
+        <rect
+          key={i}
+          {...part}
+          rx={3}
+          className={fill}
+          strokeWidth={highlighted ? 2 : 1}
+          strokeDasharray={window.isMinimized ? "4 3" : undefined}
+        />
+      ))}
+      {label && label.width > 28 && label.height > 16 && (
+        <foreignObject {...label} className="pointer-events-none">
           <div className="truncate px-1.5 py-0.5 text-[11px] leading-4">{name}</div>
         </foreignObject>
       )}
@@ -130,23 +136,28 @@ function paintOrder(windows: WindowEntry[], highlightedId: number | null) {
   return [...windows].reverse().sort((a, b) => layer(a) - layer(b));
 }
 
-/** Maximierte Fenster ragen technisch einige Pixel über ihren Monitor hinaus. */
-function visibleRect({ rect, isMaximized, isMinimized }: WindowEntry, monitors: MonitorInfo[]): Rect {
-  if (!isMaximized || isMinimized) return rect;
-  const centerX = rect.x + rect.width / 2;
-  const centerY = rect.y + rect.height / 2;
-  const monitor = monitors.find(
-    (m) =>
-      centerX >= m.x && centerX < m.x + m.width && centerY >= m.y && centerY < m.y + m.height,
+/**
+ * Schneidet ein Fenster auf die Monitore zu, größter Teil zuerst. Ein Fenster über zwei
+ * Monitoren ergibt zwei Teile; schmale Streifen durch unsichtbare Ränder entfallen.
+ */
+function visibleParts({ rect, visibleRect }: WindowEntry, monitors: MonitorInfo[]): Rect[] {
+  const parts = monitors
+    .map((monitor) => intersect(visibleRect ?? rect, monitor))
+    .filter((part) => part.width > 0 && part.height > 0)
+    .sort((a, b) => b.width * b.height - a.width * a.height);
+  return parts.filter(
+    (part, i) => i === 0 || (part.width >= MIN_PART_SIZE && part.height >= MIN_PART_SIZE),
   );
-  if (!monitor) return rect;
-  const x = Math.max(rect.x, monitor.x);
-  const y = Math.max(rect.y, monitor.y);
+}
+
+function intersect(a: Rect, b: Rect): Rect {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
   return {
     x,
     y,
-    width: Math.min(rect.x + rect.width, monitor.x + monitor.width) - x,
-    height: Math.min(rect.y + rect.height, monitor.y + monitor.height) - y,
+    width: Math.min(a.x + a.width, b.x + b.width) - x,
+    height: Math.min(a.y + a.height, b.y + b.height) - y,
   };
 }
 

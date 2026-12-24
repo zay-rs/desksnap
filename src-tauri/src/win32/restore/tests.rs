@@ -27,6 +27,7 @@ fn entry(exe: &str, title: &str) -> WindowEntry {
         process_name: exe.into(),
         app_id: None,
         rect,
+        visible_rect: None,
         restore_rect: rect,
         is_maximized: false,
         is_minimized: false,
@@ -81,6 +82,28 @@ fn clamping_keeps_windows_inside_area() {
             height: 1040
         }
     );
+}
+
+#[test]
+fn steam_helper_is_launched_through_steam_exe() {
+    let root = std::env::temp_dir().join(format!("desksnap-steam-{}", std::process::id()));
+    let helper_dir = root.join(r"bin\cef\cef.win64");
+    std::fs::create_dir_all(&helper_dir).unwrap();
+    std::fs::write(root.join("steam.exe"), "").unwrap();
+    let helper = helper_dir.join("steamwebhelper.exe");
+    let steam = WindowEntry {
+        process_name: "steamwebhelper.exe".into(),
+        ..entry(helper.to_str().unwrap(), "Steam")
+    };
+
+    let command = launch_command(&steam).unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+    assert_eq!(command.get_program(), root.join("steam.exe"));
+    assert_eq!(command.get_args().collect::<Vec<_>>(), [STEAM_OPEN_MAIN]);
+
+    let fallback = launch_command(&steam).unwrap();
+    assert!(Path::new(fallback.get_program()).ends_with("explorer.exe"));
+    assert_eq!(fallback.get_args().collect::<Vec<_>>(), [STEAM_OPEN_MAIN]);
 }
 
 #[test]
