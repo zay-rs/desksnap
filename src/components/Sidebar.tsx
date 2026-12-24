@@ -15,7 +15,7 @@ interface Props {
 export function Sidebar({ profiles, selectedId, onSelect, onSave }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   return (
-    <aside className="flex w-72 shrink-0 flex-col gap-3 p-3">
+    <aside className="glass flex w-72 shrink-0 flex-col gap-3 rounded-2xl p-3">
       <SaveForm onSave={onSave} />
       <nav aria-label="Gespeicherte Profile" className="min-h-0 flex-1 overflow-y-auto">
         <ul className="flex flex-col gap-1">
@@ -27,14 +27,16 @@ export function Sidebar({ profiles, selectedId, onSelect, onSave }: Props) {
                   type="button"
                   aria-current={selected || undefined}
                   onClick={() => onSelect(profile.id)}
-                  className={`relative w-full rounded-md px-3 py-2 text-left hover:bg-card-hover focus-visible:-outline-offset-2 ${
-                    selected ? "bg-card" : ""
+                  className={`relative w-full rounded-xl border px-3.5 py-2.5 text-left transition-colors duration-150 focus-visible:-outline-offset-2 ${
+                    selected
+                      ? "border-white/12 bg-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                      : "border-transparent hover:bg-white/[0.06] active:bg-white/[0.03]"
                   }`}
                 >
                   {selected && (
-                    <span className="absolute inset-y-0 left-0 my-auto h-4 w-0.75 rounded-full bg-accent" />
+                    <span className="absolute inset-y-0 left-0 my-auto h-5 w-0.75 rounded-full bg-accent shadow-[0_0_10px_var(--color-accent)]" />
                   )}
-                  <span className="block truncate text-sm">{profile.name}</span>
+                  <span className="block truncate text-sm font-medium">{profile.name}</span>
                   <span className="block text-xs text-muted">
                     {countLabel(profile.windows.length, "Fenster", "Fenster")},{" "}
                     {countLabel(profile.monitors.length, "Monitor", "Monitore")}
@@ -49,7 +51,7 @@ export function Sidebar({ profiles, selectedId, onSelect, onSave }: Props) {
       <button
         type="button"
         onClick={() => setSettingsOpen(true)}
-        className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-card-hover"
+        className="flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm transition-colors duration-150 hover:bg-white/[0.08] active:bg-white/[0.04]"
       >
         <Settings className="size-4 text-muted" aria-hidden />
         Einstellungen
@@ -90,7 +92,7 @@ function SaveForm({ onSave }: Pick<Props, "onSave">) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex items-center gap-2 rounded-md border border-line bg-card px-3 py-2 text-sm hover:bg-card-hover"
+        className="glass-button flex items-center gap-2 px-3.5 py-2.5 text-sm"
       >
         <Plus className="size-4 shrink-0 text-accent" aria-hidden />
         Aktuellen Desktop speichern
@@ -102,7 +104,7 @@ function SaveForm({ onSave }: Pick<Props, "onSave">) {
     <form
       onSubmit={submit}
       onKeyDown={(event) => event.key === "Escape" && !saving && close()}
-      className="flex flex-col gap-2 rounded-md border border-line bg-card p-3"
+      className="glass-inset flex flex-col gap-2.5 rounded-xl p-3"
     >
       <label htmlFor="profile-name" className="text-xs text-muted">
         Name des Profils
@@ -117,7 +119,7 @@ function SaveForm({ onSave }: Pick<Props, "onSave">) {
         aria-invalid={error !== null}
         aria-describedby={error ? "profile-name-error" : undefined}
         placeholder="z. B. Arbeit"
-        className="rounded border border-line border-b-muted bg-base px-2.5 py-1.5 text-sm outline-none select-text placeholder:text-muted/70 focus:border-b-accent"
+        className="rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm outline-none select-text placeholder:text-muted/75 focus:border-accent focus:ring-2 focus:ring-accent/30"
       />
       {error && (
         <p id="profile-name-error" role="alert" className="text-xs text-error">
@@ -128,7 +130,7 @@ function SaveForm({ onSave }: Pick<Props, "onSave">) {
         <button
           type="submit"
           disabled={saving || !name.trim()}
-          className="flex flex-1 items-center justify-center gap-2 rounded bg-accent px-3 py-1.5 text-sm text-on-accent hover:bg-accent-hover disabled:bg-white/15 disabled:text-white/40"
+          className="accent-button flex flex-1 items-center justify-center gap-2 px-3 py-1.5 text-sm font-medium"
         >
           {saving && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
           Speichern
@@ -137,7 +139,7 @@ function SaveForm({ onSave }: Pick<Props, "onSave">) {
           type="button"
           onClick={close}
           disabled={saving}
-          className="flex-1 rounded border border-line px-3 py-1.5 text-sm hover:bg-card-hover"
+          className="glass-button flex-1 px-3 py-1.5 text-sm"
         >
           Abbrechen
         </button>

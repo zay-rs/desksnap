@@ -115,8 +115,8 @@ export function ShortcutField({ shortcut, active, pressedAt, disabled, onChange 
           onKeyUp={onKeyUp}
           onBlur={stop}
           title="Tastenkürzel zum Laden dieses Profils ändern"
-          className={`flex items-center gap-2 rounded border px-2 py-1 disabled:opacity-40 ${
-            recording ? "border-accent bg-base" : "border-line bg-card hover:bg-card-hover"
+          className={`glass-button flex items-center gap-2 px-2.5 py-1.5 whitespace-nowrap ${
+            recording ? "border-accent ring-2 ring-accent/30" : ""
           }`}
         >
           <Keyboard className="size-3.5 text-muted" aria-hidden />
@@ -133,7 +133,7 @@ export function ShortcutField({ shortcut, active, pressedAt, disabled, onChange 
             onClick={() => assign(null)}
             aria-label="Tastenkürzel entfernen"
             title="Tastenkürzel entfernen"
-            className="rounded p-1 text-muted hover:bg-white/10 hover:text-ink disabled:opacity-40"
+            className="icon-button p-1.5"
           >
             <X className="size-3.5" aria-hidden />
           </button>

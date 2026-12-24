@@ -14,7 +14,7 @@ interface Props {
 export function WindowList(props: Props) {
   const { windows, outcomes, highlightedId, disabled, onHighlight, onRemove } = props;
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className="flex flex-col gap-1.5">
       {windows.map((window) => {
         const name = appName(window.processName);
         const state = stateLabel(window);
@@ -24,13 +24,13 @@ export function WindowList(props: Props) {
             key={window.id}
             onPointerEnter={() => onHighlight(window.id)}
             onPointerLeave={() => onHighlight(null)}
-            className={`flex items-center gap-3 rounded-md border border-black/20 px-3 py-2 ${
-              window.id === highlightedId ? "bg-card-hover" : "bg-card"
+            className={`glass-inset flex items-center gap-3 rounded-xl px-3.5 py-2.5 transition-colors duration-150 ${
+              window.id === highlightedId ? "border-accent/40 bg-accent/10" : ""
             }`}
           >
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2 text-sm">
-                <span className="shrink-0" title={window.exePath}>
+                <span className="shrink-0 font-medium" title={window.exePath}>
                   {name}
                 </span>
                 <span className="truncate text-xs text-muted" title={window.title}>
@@ -57,7 +57,7 @@ export function WindowList(props: Props) {
               onClick={() => onRemove(window.id)}
               aria-label={`${name} aus dem Profil entfernen`}
               title="Aus dem Profil entfernen"
-              className="shrink-0 rounded p-1.5 text-muted hover:bg-white/10 hover:text-ink disabled:opacity-40"
+              className="icon-button shrink-0 p-1.5"
             >
               <X className="size-4" aria-hidden />
             </button>

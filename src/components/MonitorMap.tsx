@@ -42,7 +42,7 @@ export function MonitorMap({ monitors, windows, highlightedId, onHighlight }: Pr
   });
 
   return (
-    <div ref={container} className="flex flex-col items-center gap-2">
+    <div ref={container} className="flex flex-col items-center gap-3">
       {scale > 0 && (
         <svg
           role="img"
@@ -50,13 +50,19 @@ export function MonitorMap({ monitors, windows, highlightedId, onHighlight }: Pr
           width={bounds.width * scale + 2 * PADDING}
           height={bounds.height * scale + 2 * PADDING}
         >
+          <defs>
+            <Gradient id="glass-screen" from="rgb(120 170 230 / 0.16)" to="rgb(120 170 230 / 0.03)" />
+            <Gradient id="glass-window" from="rgb(110 205 255 / 0.5)" to="rgb(70 150 225 / 0.2)" />
+            <Gradient id="glass-active" from="rgb(150 222 255 / 0.8)" to="rgb(70 175 245 / 0.5)" />
+          </defs>
           {monitors.map((monitor) => (
             <rect
               key={monitor.name}
               {...project(monitor)}
-              rx={6}
-              className="fill-base stroke-white/35"
-              strokeWidth={2}
+              rx={8}
+              fill="url(#glass-screen)"
+              className="stroke-white/40"
+              strokeWidth={1.5}
             />
           ))}
           {paintOrder(windows, highlightedId).map((window) => (
@@ -91,19 +97,29 @@ interface WindowShapeProps {
   onHighlight: (id: number | null) => void;
 }
 
+function Gradient({ id, from, to }: { id: string; from: string; to: string }) {
+  return (
+    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor={from} />
+      <stop offset="1" stopColor={to} />
+    </linearGradient>
+  );
+}
+
 function WindowShape({ window, parts, highlighted, onHighlight }: WindowShapeProps) {
   const name = appName(window.processName);
   const { x, y, width, height } = window.rect;
   const label = parts[0];
   const state = stateLabel(window);
-  const fill = highlighted
-    ? "fill-[#17506c] stroke-accent"
+  const look = highlighted
+    ? { fill: "url(#glass-active)", stroke: "stroke-white" }
     : window.isMinimized
-      ? "fill-base/60 stroke-white/40"
-      : "fill-[#2f4653] stroke-[#7fb4cf]";
+      ? { fill: "rgb(255 255 255 / 0.05)", stroke: "stroke-white/45" }
+      : { fill: "url(#glass-window)", stroke: "stroke-[#8fd6ff]" };
   return (
     <g
       data-window-id={window.id}
+      className={highlighted ? "drop-shadow-[0_0_10px_rgba(92,200,255,0.75)]" : undefined}
       onPointerEnter={() => onHighlight(window.id)}
       onPointerLeave={() => onHighlight(null)}
     >
@@ -111,18 +127,22 @@ function WindowShape({ window, parts, highlighted, onHighlight }: WindowShapePro
         {`${name}${state ? ` (${state.toLowerCase()})` : ""}\n${window.title}\n${width} × ${height} bei ${x}, ${y}`}
       </title>
       {parts.map((part, i) => (
-        <rect
-          key={i}
-          {...part}
-          rx={3}
-          className={fill}
-          strokeWidth={highlighted ? 2 : 1}
-          strokeDasharray={window.isMinimized ? "4 3" : undefined}
-        />
+        <g key={i}>
+          {/* Deckend, damit verdeckte Fenster und ihre Namen nicht durchscheinen. */}
+          <rect {...part} rx={5} fill="rgb(14 24 37)" />
+          <rect
+            {...part}
+            rx={5}
+            fill={look.fill}
+            className={look.stroke}
+            strokeWidth={highlighted ? 1.5 : 1}
+            strokeDasharray={window.isMinimized ? "4 3" : undefined}
+          />
+        </g>
       ))}
       {label && label.width > 28 && label.height > 16 && (
         <foreignObject {...label} className="pointer-events-none">
-          <div className="truncate px-1.5 py-0.5 text-[11px] leading-4">{name}</div>
+          <div className="truncate px-2 py-1 text-[11px] leading-4 font-semibold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.7)]">{name}</div>
         </foreignObject>
       )}
     </g>

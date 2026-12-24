@@ -47,7 +47,7 @@ export function ProfileDetail(props: Props) {
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-4">
         {props.notice}
-        <section aria-label="Monitore" className="rounded-lg border border-black/20 bg-card p-3">
+        <section aria-label="Monitore" className="glass-inset rounded-2xl p-4">
           <MonitorMap
             monitors={profile.monitors}
             windows={profile.windows}
@@ -77,14 +77,14 @@ export function ProfileDetail(props: Props) {
         </section>
       </div>
 
-      <footer className="flex items-center justify-between gap-4 border-t border-black/30 bg-base/60 px-6 py-4">
+      <footer className="glass-inset mx-3 mb-3 flex items-center justify-between gap-4 rounded-2xl py-3 pr-3 pl-5">
         <label className="flex items-center gap-2.5 text-sm">
           <input
             type="checkbox"
             checked={profile.minimizeOthers}
             disabled={restoring}
             onChange={(event) => props.onMinimizeOthersChange(event.target.checked)}
-            className="size-4.5 accent-accent"
+            className="glass-checkbox"
           />
           Andere Fenster minimieren
         </label>
@@ -92,7 +92,7 @@ export function ProfileDetail(props: Props) {
           type="button"
           disabled={restoring || empty}
           onClick={props.onRestore}
-          className="flex min-w-52 items-center justify-center gap-2 rounded-md bg-accent px-6 py-3 font-semibold text-on-accent hover:bg-accent-hover disabled:bg-white/15 disabled:text-white/50"
+          className="accent-button glow flex min-w-56 items-center justify-center gap-2 px-6 py-3 font-semibold"
         >
           {restoring ? (
             <LoaderCircle className="size-5 animate-spin" aria-hidden />
@@ -108,7 +108,7 @@ export function ProfileDetail(props: Props) {
 
 function DeleteButton({ disabled, onDelete }: { disabled: boolean; onDelete: () => void }) {
   const [confirming, setConfirming] = useState(false);
-  const base = "rounded border px-3 py-1.5 text-sm disabled:opacity-40";
+  const base = "glass-button px-3.5 py-1.5 text-sm";
 
   if (!confirming) {
     return (
@@ -116,7 +116,7 @@ function DeleteButton({ disabled, onDelete }: { disabled: boolean; onDelete: () 
         type="button"
         disabled={disabled}
         onClick={() => setConfirming(true)}
-        className={`${base} flex items-center gap-2 border-line bg-card hover:bg-card-hover`}
+        className={`${base} flex items-center gap-2`}
       >
         <Trash2 className="size-4" aria-hidden />
         Löschen
@@ -130,7 +130,7 @@ function DeleteButton({ disabled, onDelete }: { disabled: boolean; onDelete: () 
         type="button"
         disabled={disabled}
         onClick={onDelete}
-        className={`${base} border-error/40 bg-error-bg text-error hover:border-error`}
+        className="rounded-xl border border-error/45 bg-error/15 px-3.5 py-1.5 text-sm text-error shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition-colors duration-150 hover:border-error/80 hover:bg-error/25 active:bg-error/10 disabled:opacity-45"
       >
         Löschen
       </button>
@@ -138,7 +138,7 @@ function DeleteButton({ disabled, onDelete }: { disabled: boolean; onDelete: () 
         type="button"
         autoFocus
         onClick={() => setConfirming(false)}
-        className={`${base} border-line bg-card hover:bg-card-hover`}
+        className={base}
       >
         Abbrechen
       </button>

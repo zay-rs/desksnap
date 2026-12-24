@@ -4,29 +4,29 @@
   color-scheme: dark;
 }
 
-/* Farben nach dem Dark Theme von Windows 11 (Fluent). */
 @theme {
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --color-base: #202020;
-  --color-layer: #272727;
-  --color-card: #2d2d2d;
-  --color-card-hover: #353535;
-  --color-line: #3d3d3d;
+  --color-base: #0d1118;
   --color-ink: #ffffff;
-  --color-muted: #c5c5c5;
-  --color-accent: #4cc2ff;
-  --color-accent-hover: #47b1e8;
-  --color-on-accent: #000000;
-  --color-warn: #fce100;
-  --color-warn-bg: #433519;
-  --color-error: #ff99a4;
-  --color-error-bg: #442726;
-  --color-ok: #6ccb5f;
-  --color-ok-bg: #393d1b;
+  --color-muted: #c3cad6;
+  --color-accent: #5cc8ff;
+  --color-on-accent: #00131f;
+  --color-warn: #ffd866;
+  --color-error: #ffa3ad;
+  --color-ok: #7fe08a;
 }
 
 @layer base {
+  /* Deckend als Standard. `mica` setzt lib/backdrop.ts nur, wenn Windows den Effekt zeigt. */
+  html {
+    background: var(--color-base);
+  }
+
+  html.mica {
+    background: transparent;
+  }
+
   body {
     user-select: none;
     cursor: default;
@@ -34,11 +34,115 @@
 
   :focus-visible {
     outline: 2px solid var(--color-ink);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #6e6e6e transparent;
+    scrollbar-color: rgb(255 255 255 / 0.28) transparent;
+  }
+}
+
+/* Dunkler Hintergrund mit Lichtflecken. Ohne sie hätte das Glas nichts zu brechen. */
+@utility ambient {
+  background:
+    radial-gradient(38rem 30rem at 6% -4%, rgb(42 130 214 / 0.5), transparent 70%),
+    radial-gradient(42rem 34rem at 104% 22%, rgb(98 76 214 / 0.38), transparent 70%),
+    radial-gradient(40rem 28rem at 46% 112%, rgb(18 148 158 / 0.4), transparent 70%),
+    var(--color-base);
+
+  .mica & {
+    background:
+      radial-gradient(38rem 30rem at 6% -4%, rgb(42 130 214 / 0.42), transparent 70%),
+      radial-gradient(42rem 34rem at 104% 22%, rgb(98 76 214 / 0.32), transparent 70%),
+      radial-gradient(40rem 28rem at 46% 112%, rgb(18 148 158 / 0.34), transparent 70%),
+      rgb(13 17 24 / 0.72);
+  }
+}
+
+/* Große Glasfläche mit Lichtkante oben. */
+@utility glass {
+  @apply border border-white/10 bg-white/[0.055] backdrop-blur-xl backdrop-saturate-150;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 12px 36px rgb(0 0 0 / 0.28);
+}
+
+/* Für Dialoge: schwebt über Inhalten und ist deshalb dunkler, damit Text darauf lesbar bleibt. */
+@utility glass-overlay {
+  @apply border border-white/15 backdrop-blur-2xl backdrop-saturate-150;
+  background: rgb(22 29 41 / 0.78);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 20px 60px rgb(0 0 0 / 0.5);
+}
+
+/* Karte oder Zeile auf einer Glasfläche. Der Hintergrund ist dort schon weichgezeichnet. */
+@utility glass-inset {
+  @apply border border-white/[0.08] bg-white/[0.05];
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+@utility glass-button {
+  @apply rounded-xl border border-white/12 bg-white/[0.07] transition-colors duration-150 disabled:opacity-45;
+  @apply enabled:hover:border-white/20 enabled:hover:bg-white/[0.13] enabled:active:bg-white/[0.05];
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+
+@utility icon-button {
+  @apply rounded-lg text-muted transition-colors duration-150 disabled:opacity-45;
+  @apply enabled:hover:bg-white/12 enabled:hover:text-ink enabled:active:bg-white/[0.06];
+}
+
+@utility glass-checkbox {
+  @apply grid size-5 appearance-none place-items-center rounded-md border border-white/40 bg-white/[0.07];
+  @apply transition-colors duration-150 enabled:hover:border-white/60 disabled:opacity-45;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14);
+
+  &:checked {
+    @apply border-white/30 bg-accent;
+  }
+
+  &:checked::before {
+    content: "";
+    @apply size-3 bg-on-accent;
+    clip-path: polygon(14% 46%, 0 62%, 38% 98%, 100% 22%, 85% 8%, 37% 67%);
+  }
+}
+
+@utility accent-button {
+  @apply rounded-xl border border-white/30 text-on-accent transition duration-150;
+  background: linear-gradient(180deg, #9adeff, #45b8f5);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.65);
+
+  &:hover:enabled {
+    filter: brightness(1.07);
+  }
+
+  &:active:enabled {
+    filter: brightness(0.93);
+  }
+
+  &:disabled {
+    @apply border-white/10 text-white/70;
+    background: rgb(255 255 255 / 0.1);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+  }
+}
+
+/* Lichthof nur für die Hauptaktion. */
+@utility glow {
+  &:enabled {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.7),
+      inset 0 -8px 16px rgb(0 90 160 / 0.22),
+      0 6px 28px rgb(69 184 245 / 0.42);
+  }
+
+  &:hover:enabled {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.8),
+      inset 0 -8px 16px rgb(0 90 160 / 0.18),
+      0 8px 38px rgb(69 184 245 / 0.6);
   }
 }

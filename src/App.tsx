@@ -106,14 +106,14 @@ export default function App() {
   );
 
   return (
-    <div className="flex h-screen bg-base font-sans text-ink">
+    <div className="ambient flex h-screen gap-3 p-3 font-sans text-ink">
       <Sidebar
         profiles={profiles ?? []}
         selectedId={selectedId}
         onSelect={select}
         onSave={save}
       />
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-tl-lg border-t border-l border-black/30 bg-layer">
+      <main className="glass flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl">
         {selected ? (
           <ProfileDetail
             key={selected.id}

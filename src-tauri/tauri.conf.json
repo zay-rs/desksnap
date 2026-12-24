@@ -19,7 +19,8 @@
         "minWidth": 860,
         "minHeight": 560,
         "theme": "Dark",
-        "backgroundColor": "#202020"
+        "transparent": true,
+        "windowEffects": { "effects": ["micaDark"] }
       }
     ],
     "security": {

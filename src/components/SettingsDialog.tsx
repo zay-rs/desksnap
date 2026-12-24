@@ -27,7 +27,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       ref={dialog}
       onClose={onClose}
       aria-labelledby="settings-heading"
-      className="m-auto w-md rounded-lg border border-line bg-card p-6 text-ink shadow-2xl backdrop:bg-black/50"
+      className="glass-overlay m-auto w-md rounded-2xl p-6 text-ink backdrop:bg-black/45"
     >
       <h2 id="settings-heading" className="font-display text-xl font-semibold">
         Einstellungen
@@ -50,7 +50,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           disabled={autostart === null}
           onClick={toggle}
           className={`flex h-5 w-10 shrink-0 items-center rounded-full border px-0.75 transition-colors disabled:opacity-40 ${
-            autostart ? "justify-end border-accent bg-accent" : "border-muted bg-base"
+            autostart ? "justify-end border-accent bg-accent shadow-[0_0_14px_rgba(92,200,255,0.45)]" : "border-muted bg-black/30"
           }`}
         >
           <span className={`size-3 rounded-full ${autostart ? "bg-on-accent" : "bg-muted"}`} />
@@ -65,7 +65,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={() => dialog.current!.close()}
-          className="rounded border border-line bg-card-hover px-6 py-1.5 text-sm hover:bg-white/15"
+          className="glass-button px-6 py-2 text-sm"
         >
           Schließen
         </button>
