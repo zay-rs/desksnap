@@ -16,12 +16,17 @@ tauri = { version = "2.13", features = [] }
 version = "0.101"
 features = [
     "Win32_Foundation",
-    "Win32_Graphics_Dwm",         # DwmGetWindowAttribute (DWMWA_CLOAKED)
-    "Win32_Graphics_Gdi",         # EnumDisplayMonitors, GetMonitorInfoW
-    "Win32_System_ProcessStatus",
-    "Win32_System_Threading",     # OpenProcess, QueryFullProcessImageNameW
-    "Win32_UI_HiDpi",             # DPI-Awareness-Kontext
-    "Win32_UI_WindowsAndMessaging", # EnumWindows, SetWindowPos, ShowWindow
+    "Win32_Graphics_Dwm",                   # DwmGetWindowAttribute (DWMWA_CLOAKED)
+    "Win32_Graphics_Gdi",                   # EnumDisplayMonitors, GetMonitorInfoW
+    "Win32_Storage_Packaging_Appx",         # GetApplicationUserModelId (Store-Apps)
+    "Win32_System_Com",                     # CoInitializeEx, CoTaskMemFree
+    "Win32_System_Com_StructuredStorage",   # PROPVARIANT
+    "Win32_System_Threading",               # OpenProcess, QueryFullProcessImageNameW
+    "Win32_System_Variant",                 # von PROPVARIANT benötigt
+    "Win32_UI_HiDpi",                       # DPI-Awareness-Kontext
+    "Win32_UI_Shell",                       # SHGetPropertyStoreForWindow
+    "Win32_UI_Shell_PropertiesSystem",      # IPropertyStore
+    "Win32_UI_WindowsAndMessaging",         # EnumWindows, SetWindowPos, ShowWindowAsync
 ]
 
 [profile.release]
