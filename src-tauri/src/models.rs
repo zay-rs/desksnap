@@ -52,6 +52,12 @@ pub struct Profile {
     pub name: String,
     /// Unix-Zeit in Millisekunden.
     pub created_at: u64,
+    /// Globales Tastenkürzel, z. B. `Ctrl+Alt+1`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shortcut: Option<String>,
+    /// Beim Laden alle Fenster minimieren, die nicht zum Profil gehören.
+    #[serde(default)]
+    pub minimize_others: bool,
     pub monitors: Vec<MonitorInfo>,
     /// Von vorne nach hinten (Z-Reihenfolge).
     pub windows: Vec<WindowEntry>,

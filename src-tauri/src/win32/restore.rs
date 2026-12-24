@@ -12,10 +12,11 @@ use windows::Win32::{
         MONITOR_DEFAULTTONULL,
     },
     UI::WindowsAndMessaging::{
-        IsHungAppWindow, IsIconic, IsWindowVisible, IsZoomed, SetWindowPlacement, SetWindowPos,
-        ShowWindowAsync, HWND_TOP, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        GetWindowLongPtrW, IsHungAppWindow, IsIconic, IsWindowVisible, IsZoomed,
+        SetWindowPlacement, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE, HWND_NOTOPMOST,
+        HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
         SW_MAXIMIZE, SW_RESTORE, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE, WINDOWPLACEMENT,
-        WPF_ASYNCWINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
+        WPF_ASYNCWINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED, WS_EX_TOPMOST,
     },
 };
 
@@ -352,9 +353,7 @@ fn place(hwnd: HWND, entry: &WindowEntry) -> Result<(), String> {
             move_to(hwnd, entry.rect)?;
         }
     }
-    // Nur nach vorne holen, ohne den Fokus zu nehmen.
-    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
-    unsafe { SetWindowPos(hwnd, Some(HWND_TOP), 0, 0, 0, 0, flags) }.map_err(describe_error)?;
+    raise(hwnd)?;
     if is_placed(hwnd, entry) {
         Ok(())
     } else {
@@ -392,6 +391,21 @@ fn place_minimized(hwnd: HWND, entry: &WindowEntry) -> Result<(), String> {
     }
 }
 
+/// Holt ein Fenster nach vorne, ohne ihm den Fokus zu geben. `HWND_TOP` ignoriert Windows,
+/// wenn DeskSnap im Hintergrund ist, also bei Tastenkürzel und Tray. Der kurze Umweg über
+/// „immer im Vordergrund" wirkt auch dann.
+pub fn raise(hwnd: HWND) -> Result<(), String> {
+    let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+    if style & WS_EX_TOPMOST.0 != 0 {
+        return Ok(());
+    }
+    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+    for order in [HWND_TOPMOST, HWND_NOTOPMOST] {
+        unsafe { SetWindowPos(hwnd, Some(order), 0, 0, 0, 0, flags) }.map_err(describe_error)?;
+    }
+    Ok(())
+}
+
 fn leave_min_max(hwnd: HWND) -> Result<(), String> {
     let is_normal = || !is_iconic(hwnd) && !is_zoomed(hwnd);
     // Minimiert -> maximiert -> normal braucht zwei Schritte.
@@ -414,11 +428,11 @@ fn leave_min_max(hwnd: HWND) -> Result<(), String> {
 fn move_to(hwnd: HWND, target: Rect) -> Result<(), String> {
     let reached = || window_rect(hwnd) == Some(target);
     for _ in 0..4 {
-        let flags = SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        let flags = SWP_NOACTIVATE | SWP_NOZORDER | SWP_ASYNCWINDOWPOS;
         unsafe {
             SetWindowPos(
                 hwnd,
-                Some(HWND_TOP),
+                None,
                 target.x,
                 target.y,
                 target.width,

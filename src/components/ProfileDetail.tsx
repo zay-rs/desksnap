@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import { formatDate } from "../lib/format";
 import type { Profile, RestoreOutcome } from "../lib/tauri";
 import { MonitorMap } from "./MonitorMap";
+import { ShortcutField } from "./ShortcutField";
 import { WindowList } from "./WindowList";
 
 interface Props {
@@ -11,7 +12,8 @@ interface Props {
   outcomes: RestoreOutcome[] | undefined;
   /** Es wird gerade ein Profil geladen. */
   restoring: boolean;
-  minimizeOthers: boolean;
+  shortcutConflict: boolean;
+  onShortcutChange: (shortcut: string | null) => Promise<void>;
   onMinimizeOthersChange: (value: boolean) => void;
   onRestore: () => void;
   onDelete: () => void;
@@ -31,6 +33,12 @@ export function ProfileDetail(props: Props) {
             {profile.name}
           </h1>
           <p className="text-xs text-muted">Gespeichert am {formatDate(profile.createdAt)}</p>
+          <ShortcutField
+            shortcut={profile.shortcut}
+            conflict={props.shortcutConflict}
+            disabled={restoring}
+            onChange={props.onShortcutChange}
+          />
         </div>
         <DeleteButton disabled={restoring} onDelete={props.onDelete} />
       </header>
@@ -71,7 +79,7 @@ export function ProfileDetail(props: Props) {
         <label className="flex items-center gap-2.5 text-sm">
           <input
             type="checkbox"
-            checked={props.minimizeOthers}
+            checked={profile.minimizeOthers}
             disabled={restoring}
             onChange={(event) => props.onMinimizeOthersChange(event.target.checked)}
             className="size-4.5 accent-accent"

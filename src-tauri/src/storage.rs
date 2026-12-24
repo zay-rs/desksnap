@@ -43,6 +43,13 @@ impl Storage {
         self.read()
     }
 
+    pub fn get(&self, id: &str) -> Result<Profile, String> {
+        self.list()?
+            .into_iter()
+            .find(|p| p.id == id)
+            .ok_or_else(not_found)
+    }
+
     /// Lädt, ändert und speichert. Bei einem Fehler bleibt die Datei unverändert.
     pub fn update<T>(
         &self,
@@ -92,6 +99,10 @@ impl Storage {
     }
 }
 
+pub fn not_found() -> String {
+    "Das Profil existiert nicht mehr".into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,6 +118,8 @@ mod tests {
             id: id.into(),
             name: "Büro".into(),
             created_at: 1,
+            shortcut: None,
+            minimize_others: false,
             monitors: vec![],
             windows: vec![],
         }
@@ -131,6 +144,17 @@ mod tests {
         });
         assert!(failed.is_err());
         assert_eq!(storage.list().unwrap(), vec![profile("a"), profile("b")]);
+        fs::remove_dir_all(storage.path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn profiles_from_older_versions_still_load() {
+        let old = r#"{"version":1,"profiles":[
+            {"id":"a","name":"Büro","createdAt":1,"monitors":[],"windows":[]}]}"#;
+        let storage = temp_storage("old");
+        fs::create_dir_all(storage.path.parent().unwrap()).unwrap();
+        fs::write(&storage.path, old).unwrap();
+        assert_eq!(storage.get("a").unwrap(), profile("a"));
         fs::remove_dir_all(storage.path.parent().unwrap()).unwrap();
     }
 

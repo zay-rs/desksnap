@@ -1,7 +1,8 @@
-import { LoaderCircle, Plus } from "lucide-react";
+import { LoaderCircle, Plus, Settings } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { countLabel } from "../lib/format";
 import type { Profile } from "../lib/tauri";
+import { SettingsDialog } from "./SettingsDialog";
 
 interface Props {
   profiles: Profile[];
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function Sidebar({ profiles, selectedId, onSelect, onSave }: Props) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
     <aside className="flex w-72 shrink-0 flex-col gap-3 p-3">
       <SaveForm onSave={onSave} />
@@ -36,6 +38,7 @@ export function Sidebar({ profiles, selectedId, onSelect, onSave }: Props) {
                   <span className="block text-xs text-muted">
                     {countLabel(profile.windows.length, "Fenster", "Fenster")},{" "}
                     {countLabel(profile.monitors.length, "Monitor", "Monitore")}
+                    {profile.shortcut && `, ${profile.shortcut}`}
                   </span>
                 </button>
               </li>
@@ -43,6 +46,15 @@ export function Sidebar({ profiles, selectedId, onSelect, onSave }: Props) {
           })}
         </ul>
       </nav>
+      <button
+        type="button"
+        onClick={() => setSettingsOpen(true)}
+        className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-card-hover"
+      >
+        <Settings className="size-4 text-muted" aria-hidden />
+        Einstellungen
+      </button>
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
     </aside>
   );
 }

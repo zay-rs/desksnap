@@ -5,18 +5,13 @@ import { Sidebar } from "./components/Sidebar";
 import { countLabel } from "./lib/format";
 import * as api from "./lib/tauri";
 
-interface RestoreResult {
-  profileId: string;
-  outcomes: api.RestoreOutcome[];
-}
-
 export default function App() {
   /** `null`, solange die Profile noch nicht gelesen wurden. */
   const [profiles, setProfiles] = useState<api.Profile[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [minimizeOthers, setMinimizeOthers] = useState(false);
+  const [conflicts, setConflicts] = useState<string[]>([]);
   const [restoring, setRestoring] = useState(false);
-  const [result, setResult] = useState<RestoreResult | null>(null);
+  const [result, setResult] = useState<api.RestoreFinished | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const selected = profiles?.find((profile) => profile.id === selectedId);
@@ -30,7 +25,44 @@ export default function App() {
       },
       (e) => setError(String(e)),
     );
+    void refreshConflicts();
+
+    const listeners = [
+      api.onRestoreStarted((profileId) => {
+        setRestoring(true);
+        setResult(null);
+        setError(null);
+        setSelectedId(profileId);
+      }),
+      api.onRestoreFinished((finished) => {
+        setRestoring(false);
+        if (finished.error) setError(finished.error);
+        else setResult(finished);
+        // Die geladenen Fenster können DeskSnap samt Hinweisen verdecken.
+        if (finished.outcomes.some((o) => o.message)) void api.requestAttention();
+      }),
+    ];
+    return () => listeners.forEach((listener) => void listener.then((unlisten) => unlisten()));
   }, []);
+
+  async function refreshConflicts() {
+    setConflicts(await api.shortcutConflicts().catch(() => []));
+  }
+
+  function replace(updated: api.Profile) {
+    setProfiles((current) =>
+      (current ?? []).map((profile) => (profile.id === updated.id ? updated : profile)),
+    );
+  }
+
+  /** Führt eine Änderung aus und zeigt einen Fehler oben in der Detailansicht. */
+  async function run(action: () => Promise<void>) {
+    try {
+      await action();
+    } catch (e) {
+      setError(String(e));
+    }
+  }
 
   function select(id: string | null) {
     setSelectedId(id);
@@ -43,41 +75,19 @@ export default function App() {
     select(profile.id);
   }
 
-  async function restore(profileId: string) {
-    setRestoring(true);
-    setResult(null);
-    setError(null);
-    try {
-      const outcomes = await api.restoreProfile(profileId, minimizeOthers);
-      setResult({ profileId, outcomes });
-      // Die geladenen Fenster können DeskSnap samt Hinweisen verdecken.
-      if (outcomes.some((o) => o.message)) await api.requestAttention();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setRestoring(false);
-    }
-  }
-
-  async function remove(profileId: string) {
-    try {
+  const remove = (profileId: string) =>
+    run(async () => {
       await api.deleteProfile(profileId);
       const remaining = (profiles ?? []).filter((profile) => profile.id !== profileId);
       setProfiles((current) => (current ?? []).filter((profile) => profile.id !== profileId));
       select(remaining[0]?.id ?? null);
-    } catch (e) {
-      setError(String(e));
-    }
-  }
+    });
 
-  async function removeWindow(profileId: string, windowId: number) {
+  async function setShortcut(profileId: string, shortcut: string | null) {
     try {
-      const updated = await api.removeWindow(profileId, windowId);
-      setProfiles((current) =>
-        (current ?? []).map((profile) => (profile.id === profileId ? updated : profile)),
-      );
-    } catch (e) {
-      setError(String(e));
+      replace(await api.setShortcut(profileId, shortcut));
+    } finally {
+      await refreshConflicts();
     }
   }
 
@@ -105,11 +115,16 @@ export default function App() {
             notice={notice}
             outcomes={outcomes}
             restoring={restoring}
-            minimizeOthers={minimizeOthers}
-            onMinimizeOthersChange={setMinimizeOthers}
-            onRestore={() => restore(selected.id)}
+            shortcutConflict={conflicts.includes(selected.id)}
+            onShortcutChange={(shortcut) => setShortcut(selected.id, shortcut)}
+            onMinimizeOthersChange={(value) =>
+              run(async () => replace(await api.setMinimizeOthers(selected.id, value)))
+            }
+            onRestore={() => run(() => api.restoreProfile(selected.id))}
             onDelete={() => remove(selected.id)}
-            onRemoveWindow={(windowId) => removeWindow(selected.id, windowId)}
+            onRemoveWindow={(windowId) =>
+              run(async () => replace(await api.removeWindow(selected.id, windowId)))
+            }
           />
         ) : (
           <div className="flex flex-1 flex-col gap-4 p-6">
