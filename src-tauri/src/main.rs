@@ -2,6 +2,7 @@
 
 mod commands;
 mod loading;
+mod log;
 mod models;
 mod shortcuts;
 mod storage;
@@ -28,9 +29,13 @@ fn main() {
         )
         .plugin(shortcuts::plugin())
         .setup(|app| {
-            app.manage(storage::Storage::in_app_data()?);
+            let storage = storage::Storage::in_app_data()?;
+            app.manage(log::Log::open(
+                storage.path().with_file_name("desksnap.log"),
+            ));
+            app.manage(storage);
             app.manage(loading::RestoreLock::default());
-            app.manage(shortcuts::ShortcutsPaused::default());
+            app.manage(shortcuts::Shortcuts::default());
             tray::create(app.handle())?;
             shortcuts::sync(app.handle());
             if !std::env::args().any(|arg| arg == MINIMIZED_ARG) {

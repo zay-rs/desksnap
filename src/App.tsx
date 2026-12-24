@@ -9,7 +9,10 @@ export default function App() {
   /** `null`, solange die Profile noch nicht gelesen wurden. */
   const [profiles, setProfiles] = useState<api.Profile[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [conflicts, setConflicts] = useState<string[]>([]);
+  /** `null`, solange der Zustand der Kürzel unbekannt ist. */
+  const [conflicts, setConflicts] = useState<string[] | null>(null);
+  /** Zeitpunkt des letzten Tastendrucks je Profil. */
+  const [presses, setPresses] = useState<Record<string, number>>({});
   const [restoring, setRestoring] = useState(false);
   const [result, setResult] = useState<api.RestoreFinished | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +31,9 @@ export default function App() {
     void refreshConflicts();
 
     const listeners = [
+      api.onShortcutPressed((profileId) =>
+        setPresses((current) => ({ ...current, [profileId]: Date.now() })),
+      ),
       api.onRestoreStarted((profileId) => {
         setRestoring(true);
         setResult(null);
@@ -46,7 +52,7 @@ export default function App() {
   }, []);
 
   async function refreshConflicts() {
-    setConflicts(await api.shortcutConflicts().catch(() => []));
+    setConflicts(await api.shortcutConflicts().catch(() => null));
   }
 
   function replace(updated: api.Profile) {
@@ -115,7 +121,8 @@ export default function App() {
             notice={notice}
             outcomes={outcomes}
             restoring={restoring}
-            shortcutConflict={conflicts.includes(selected.id)}
+            shortcutActive={conflicts && !conflicts.includes(selected.id)}
+            shortcutPressedAt={presses[selected.id]}
             onShortcutChange={(shortcut) => setShortcut(selected.id, shortcut)}
             onMinimizeOthersChange={(value) =>
               run(async () => replace(await api.setMinimizeOthers(selected.id, value)))

@@ -12,7 +12,8 @@ interface Props {
   outcomes: RestoreOutcome[] | undefined;
   /** Es wird gerade ein Profil geladen. */
   restoring: boolean;
-  shortcutConflict: boolean;
+  shortcutActive: boolean | null;
+  shortcutPressedAt: number | undefined;
   onShortcutChange: (shortcut: string | null) => Promise<void>;
   onMinimizeOthersChange: (value: boolean) => void;
   onRestore: () => void;
@@ -35,7 +36,8 @@ export function ProfileDetail(props: Props) {
           <p className="text-xs text-muted">Gespeichert am {formatDate(profile.createdAt)}</p>
           <ShortcutField
             shortcut={profile.shortcut}
-            conflict={props.shortcutConflict}
+            active={props.shortcutActive}
+            pressedAt={props.shortcutPressedAt}
             disabled={restoring}
             onChange={props.onShortcutChange}
           />

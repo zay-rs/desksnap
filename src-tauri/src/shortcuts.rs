@@ -1,20 +1,36 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use tauri::{plugin::TauriPlugin, AppHandle, Manager, Wry};
+use serde::Serialize;
+use tauri::{plugin::TauriPlugin, AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_global_shortcut::{
     Builder, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
 };
 
 use crate::{
-    loading,
+    loading, log,
     models::Profile,
     storage::{not_found, Storage},
 };
 
-/// Gesetzt, während die Oberfläche ein Kürzel aufnimmt. Registrierte Kürzel kämen
-/// dort sonst nicht als Tastendruck an, sondern würden ihr Profil laden.
+/// Der Handler auf dem Haupt-Thread darf diese Sperre nie nehmen: Beim An- und Abmelden
+/// wartet ihr Besitzer auf genau diesen Thread.
 #[derive(Default)]
-pub struct ShortcutsPaused(AtomicBool);
+pub struct Shortcuts(Mutex<Registry>);
+
+#[derive(Default)]
+struct Registry {
+    /// Bei Windows angemeldet.
+    active: Vec<Shortcut>,
+    /// Die Oberfläche nimmt gerade ein Kürzel auf. Angemeldete Kürzel kämen dort sonst
+    /// nicht als Tastendruck an, sondern würden ihr Profil laden.
+    paused: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ShortcutPressed<'a> {
+    profile_id: &'a str,
+}
 
 pub fn plugin() -> TauriPlugin<Wry> {
     Builder::new()
@@ -23,43 +39,101 @@ pub fn plugin() -> TauriPlugin<Wry> {
                 return;
             }
             let profiles = app.state::<Storage>().list().unwrap_or_default();
-            if let Some(profile) = find_owner(&profiles, shortcut) {
-                loading::load_in_background(app, profile.id.clone());
-            }
+            let Some(profile) = find_owner(&profiles, shortcut) else {
+                log::write(
+                    app,
+                    &format!("{shortcut} gedrückt, aber kein Profil gefunden"),
+                );
+                return;
+            };
+            let text = profile.shortcut.as_deref().unwrap_or_default();
+            log::write(app, &format!("{text} gedrückt für „{}“", profile.name));
+            let _ = app.emit(
+                "shortcut-pressed",
+                ShortcutPressed {
+                    profile_id: &profile.id,
+                },
+            );
+            loading::load_in_background(app, profile.id.clone());
         })
         .build()
 }
 
-/// Gleicht die registrierten Kürzel mit den gespeicherten Profilen ab.
+fn registry(app: &AppHandle) -> MutexGuard<'_, Registry> {
+    app.state::<Shortcuts>()
+        .inner()
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Gleicht die angemeldeten Kürzel mit den gespeicherten Profilen ab.
 pub fn sync(app: &AppHandle) {
-    let shortcuts = app.global_shortcut();
-    let _ = shortcuts.unregister_all();
-    if app.state::<ShortcutsPaused>().0.load(Ordering::SeqCst) {
-        return;
+    sync_locked(app, &mut registry(app));
+}
+
+fn sync_locked(app: &AppHandle, registry: &mut Registry) {
+    let profiles = app.state::<Storage>().list().unwrap_or_default();
+    let wanted: Vec<(Shortcut, &str)> = if registry.paused {
+        Vec::new()
+    } else {
+        profiles
+            .iter()
+            .filter_map(|p| Some((shortcut_of(p)?, p.shortcut.as_deref()?)))
+            .collect()
+    };
+
+    // Einzeln statt mit `unregister_all`: Das hält im Plugin eine Sperre, auf die der
+    // Haupt-Thread wartet, wenn im selben Moment ein Kürzel gedrückt wird.
+    registry.active.retain(|shortcut| {
+        let keep = wanted.iter().any(|(w, _)| w == shortcut);
+        if !keep {
+            let _ = app.global_shortcut().unregister(*shortcut);
+        }
+        keep
+    });
+    for (shortcut, text) in wanted {
+        if !registry.active.contains(&shortcut) {
+            let _ = register(app, registry, shortcut, text);
+        }
     }
-    for profile in app.state::<Storage>().list().unwrap_or_default() {
-        if let Some(shortcut) = shortcut_of(&profile) {
-            // Belegte Kürzel meldet `conflicts`.
-            let _ = shortcuts.register(shortcut);
+}
+
+fn register(
+    app: &AppHandle,
+    registry: &mut Registry,
+    shortcut: Shortcut,
+    text: &str,
+) -> Result<(), String> {
+    match app.global_shortcut().register(shortcut) {
+        Ok(()) => {
+            log::write(app, &format!("{text} registriert"));
+            registry.active.push(shortcut);
+            Ok(())
+        }
+        Err(e) => {
+            log::write(app, &format!("{text} nicht registriert: {e}"));
+            Err(format!(
+                "{text} wird schon von Windows oder einer anderen App benutzt"
+            ))
         }
     }
 }
 
 pub fn set_paused(app: &AppHandle, paused: bool) {
-    app.state::<ShortcutsPaused>()
-        .0
-        .store(paused, Ordering::SeqCst);
-    sync(app);
+    let mut registry = registry(app);
+    registry.paused = paused;
+    sync_locked(app, &mut registry);
 }
 
 /// IDs der Profile, deren Kürzel gerade eine andere App belegt.
 pub fn conflicts(app: &AppHandle) -> Result<Vec<String>, String> {
     let profiles = app.state::<Storage>().list()?;
+    let active = registry(app).active.clone();
     Ok(profiles
         .into_iter()
         .filter(|profile| {
-            profile.shortcut.is_some()
-                && !shortcut_of(profile).is_some_and(|s| app.global_shortcut().is_registered(s))
+            profile.shortcut.is_some() && !shortcut_of(profile).is_some_and(|s| active.contains(&s))
         })
         .map(|profile| profile.id)
         .collect())
@@ -67,12 +141,18 @@ pub fn conflicts(app: &AppHandle) -> Result<Vec<String>, String> {
 
 /// Weist ein Kürzel zu oder entfernt es. Gespeichert wird nur, was Windows auch annimmt.
 pub fn assign(app: &AppHandle, profile_id: &str, text: Option<String>) -> Result<Profile, String> {
-    let result = try_assign(app, profile_id, text);
-    sync(app);
+    let mut registry = registry(app);
+    let result = try_assign(app, &mut registry, profile_id, text);
+    sync_locked(app, &mut registry);
     result
 }
 
-fn try_assign(app: &AppHandle, profile_id: &str, text: Option<String>) -> Result<Profile, String> {
+fn try_assign(
+    app: &AppHandle,
+    registry: &mut Registry,
+    profile_id: &str,
+    text: Option<String>,
+) -> Result<Profile, String> {
     let storage = app.state::<Storage>();
     if let Some(text) = &text {
         let shortcut = parse(text)?;
@@ -80,11 +160,8 @@ fn try_assign(app: &AppHandle, profile_id: &str, text: Option<String>) -> Result
         if let Some(owner) = find_owner(&profiles, &shortcut).filter(|p| p.id != profile_id) {
             return Err(format!("{text} gehört schon zum Profil „{}“", owner.name));
         }
-        let shortcuts = app.global_shortcut();
-        if !shortcuts.is_registered(shortcut) && shortcuts.register(shortcut).is_err() {
-            return Err(format!(
-                "{text} wird schon von Windows oder einer anderen App benutzt"
-            ));
+        if !registry.active.contains(&shortcut) {
+            register(app, registry, shortcut, text)?;
         }
     }
     storage.update(|profiles| {

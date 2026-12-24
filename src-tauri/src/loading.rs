@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use windows::Win32::Foundation::HWND;
 
 use crate::{
+    log,
     models::{Profile, RestoreOutcome},
     storage::Storage,
     tray,
@@ -29,8 +30,9 @@ struct RestoreFinished<'a> {
 pub fn load_in_background(app: &AppHandle, profile_id: String) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        // Ein zweiter Auslöser während des Ladens wird bewusst ignoriert.
-        let _ = load(&app, &profile_id);
+        if let Err(e) = load(&app, &profile_id) {
+            log::write(&app, &format!("Nicht geladen: {e}"));
+        }
     });
 }
 
@@ -52,14 +54,19 @@ pub fn load(app: &AppHandle, profile_id: &str) -> Result<(), String> {
                 let _scope = ThreadScope::enter();
                 restore::restore(&profile.windows, profile.minimize_others)
             };
-            tray::set_tooltip(app, &summary(&profile, &outcomes));
+            let summary = summary(&profile, &outcomes);
+            tray::set_tooltip(app, &format!("DeskSnap: {summary}"));
+            log::write(app, &summary);
             (outcomes, None)
         }
-        Err(error) => (Vec::new(), Some(error)),
+        Err(error) => {
+            log::write(app, &format!("Nicht geladen: {error}"));
+            (Vec::new(), Some(error))
+        }
     };
     // Aus der Oberfläche geladen: DeskSnap bleibt vorne, damit die Hinweise zu sehen sind.
     if let Some(hwnd) = focused.and_then(|window| window.hwnd().ok()) {
-        let _ = restore::raise(HWND(hwnd.0));
+        restore::raise(HWND(hwnd.0));
     }
     let _ = app.emit(
         "restore-finished",
@@ -85,5 +92,5 @@ fn summary(profile: &Profile, outcomes: &[RestoreOutcome]) -> String {
         1 => "geladen, 1 Hinweis".into(),
         n => format!("geladen, {n} Hinweise"),
     };
-    format!("DeskSnap: „{}“ {state}", profile.name)
+    format!("„{}“ {state}", profile.name)
 }

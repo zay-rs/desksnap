@@ -24,6 +24,7 @@ features = [
     "Win32_Storage_Packaging_Appx",         # GetApplicationUserModelId (Store-Apps)
     "Win32_System_Com",                     # CoInitializeEx, CoTaskMemFree
     "Win32_System_Com_StructuredStorage",   # PROPVARIANT
+    "Win32_System_SystemInformation",       # GetLocalTime (Protokoll)
     "Win32_System_Threading",               # OpenProcess, QueryFullProcessImageNameW
     "Win32_System_Variant",                 # von PROPVARIANT benötigt
     "Win32_UI_HiDpi",                       # DPI-Awareness-Kontext

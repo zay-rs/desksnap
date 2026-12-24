@@ -1,36 +1,39 @@
-import { Keyboard, TriangleAlert, X } from "lucide-react";
+import { CircleCheck, Keyboard, TriangleAlert, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { formatTime } from "../lib/format";
 import { blockedCharacter, isModifier, keyName, modifierNames } from "../lib/shortcut";
 import { pauseShortcuts } from "../lib/tauri";
 
 interface Props {
   shortcut: string | undefined;
-  /** Eine andere App belegt das gespeicherte Kürzel. */
-  conflict: boolean;
+  /** Bei Windows registriert. `false`: belegt, `null`: noch unbekannt. */
+  active: boolean | null;
+  /** Letzter Tastendruck, der im Backend angekommen ist. */
+  pressedAt: number | undefined;
   disabled: boolean;
   /** Schlägt mit einer Meldung fehl, wenn das Kürzel nicht verfügbar ist. */
   onChange: (shortcut: string | null) => Promise<void>;
 }
 
-export function ShortcutField({ shortcut, conflict, disabled, onChange }: Props) {
+export function ShortcutField({ shortcut, active, pressedAt, disabled, onChange }: Props) {
   const [recording, setRecording] = useState(false);
   const [held, setHeld] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   /** Synchron zu `recording`, weil Tastendruck und Fokusverlust direkt aufeinander folgen können. */
-  const active = useRef(false);
+  const isRecording = useRef(false);
   const pressed = useRef(new Set<number>());
 
   // Beim Profilwechsel mitten in der Aufnahme die Kürzel wieder einschalten.
   useEffect(
     () => () => {
-      if (active.current) void pauseShortcuts(false);
-      active.current = false;
+      if (isRecording.current) void pauseShortcuts(false);
+      isRecording.current = false;
     },
     [],
   );
 
   async function start() {
-    active.current = true;
+    isRecording.current = true;
     pressed.current.clear();
     setHeld([]);
     setMessage(null);
@@ -39,8 +42,8 @@ export function ShortcutField({ shortcut, conflict, disabled, onChange }: Props)
   }
 
   async function stop() {
-    if (!active.current) return;
-    active.current = false;
+    if (!isRecording.current) return;
+    isRecording.current = false;
     setRecording(false);
     await pauseShortcuts(false);
   }
@@ -74,7 +77,7 @@ export function ShortcutField({ shortcut, conflict, disabled, onChange }: Props)
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    if (!active.current) return;
+    if (!isRecording.current) return;
     if (event.key === "Tab") return;
     event.preventDefault();
     if (event.key === "Escape") {
@@ -89,7 +92,7 @@ export function ShortcutField({ shortcut, conflict, disabled, onChange }: Props)
   }
 
   function onKeyUp(event: KeyboardEvent) {
-    if (!active.current) return;
+    if (!isRecording.current) return;
     event.preventDefault();
     setHeld(modifierNames(event));
     // Belegt eine andere App das Kürzel, kommt nur das Loslassen der Taste an. Der
@@ -99,7 +102,7 @@ export function ShortcutField({ shortcut, conflict, disabled, onChange }: Props)
   }
 
   const warning =
-    message ?? (conflict ? `${shortcut} ist gerade von einer anderen App belegt` : null);
+    message ?? (shortcut && active === false ? `${shortcut} ist gerade von einer anderen App belegt` : null);
 
   return (
     <div className="mt-2 text-xs">
@@ -120,7 +123,7 @@ export function ShortcutField({ shortcut, conflict, disabled, onChange }: Props)
           {recording
             ? held.length > 0
               ? `${held.join("+")}+…`
-              : "Tasten drücken, Esc bricht ab"
+              : "Neue Tasten drücken, Esc bricht ab"
             : (shortcut ?? "Tastenkürzel festlegen")}
         </button>
         {shortcut && !recording && (
@@ -136,6 +139,17 @@ export function ShortcutField({ shortcut, conflict, disabled, onChange }: Props)
           </button>
         )}
       </div>
+      {shortcut && active && !recording && (
+        <p role="status" className="mt-1.5 flex items-center gap-1.5 text-muted">
+          <CircleCheck className="size-3 shrink-0 text-ok" aria-hidden />
+          {pressedAt
+            ? `Registriert, zuletzt ausgelöst um ${formatTime(pressedAt)}`
+            : "Registriert, seit dem Start noch nicht ausgelöst"}
+        </p>
+      )}
+      {recording && (
+        <p className="mt-1.5 text-muted">Während der Eingabe lädt kein Kürzel ein Profil.</p>
+      )}
       {warning && (
         <p role="status" className="mt-1.5 flex items-start gap-1.5 text-warn">
           <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />

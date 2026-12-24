@@ -81,6 +81,10 @@ export const onRestoreStarted = (handler: (profileId: string) => void) =>
 export const onRestoreFinished = (handler: (result: RestoreFinished) => void) =>
   listen<RestoreFinished>("restore-finished", (event) => handler(event.payload));
 
+/** Der Tastendruck ist im Backend angekommen, noch bevor das Profil geladen wird. */
+export const onShortcutPressed = (handler: (profileId: string) => void) =>
+  listen<{ profileId: string }>("shortcut-pressed", (event) => handler(event.payload.profileId));
+
 /** `null` entfernt das Kürzel. */
 export const setShortcut = (profileId: string, shortcut: string | null) =>
   invoke<Profile>("set_shortcut", { profileId, shortcut });

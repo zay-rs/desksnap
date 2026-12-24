@@ -1,6 +1,6 @@
 use std::{
     fs, io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
 };
 
@@ -36,6 +36,10 @@ impl Storage {
         Ok(Self::new(
             PathBuf::from(base).join("DeskSnap").join("profiles.json"),
         ))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     pub fn list(&self) -> Result<Vec<Profile>, String> {

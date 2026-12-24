@@ -2,6 +2,10 @@ import type { WindowEntry } from "./tauri";
 
 const dateFormat = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" });
 
+const timeFormat = new Intl.DateTimeFormat("de-DE", { timeStyle: "medium" });
+
+export const formatTime = (timestamp: number) => timeFormat.format(timestamp);
+
 export const formatDate = (timestamp: number) => dateFormat.format(timestamp);
 
 /** Prozesse, deren Name nicht der App entspricht. */

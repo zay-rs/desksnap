@@ -6,17 +6,18 @@ use std::{
 };
 
 use windows::Win32::{
-    Foundation::{E_ACCESSDENIED, HWND, RECT},
+    Foundation::{E_ACCESSDENIED, HWND, LPARAM, RECT, WPARAM},
     Graphics::Gdi::{
         MonitorFromRect, MonitorFromWindow, HMONITOR, MONITOR_DEFAULTTONEAREST,
         MONITOR_DEFAULTTONULL,
     },
     UI::WindowsAndMessaging::{
         GetWindowLongPtrW, IsHungAppWindow, IsIconic, IsWindowVisible, IsZoomed,
-        SetWindowPlacement, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE, HWND_NOTOPMOST,
-        HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-        SW_MAXIMIZE, SW_RESTORE, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE, WINDOWPLACEMENT,
-        WPF_ASYNCWINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED, WS_EX_TOPMOST,
+        SendMessageTimeoutW, SetWindowPlacement, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE,
+        HWND_NOTOPMOST, HWND_TOPMOST, SMTO_ABORTIFHUNG, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_MAXIMIZE, SW_RESTORE, SW_SHOWMINIMIZED,
+        SW_SHOWMINNOACTIVE, WINDOWPLACEMENT, WM_NULL, WPF_ASYNCWINDOWPLACEMENT,
+        WPF_RESTORETOMAXIMIZED, WS_EX_TOPMOST,
     },
 };
 
@@ -48,16 +49,22 @@ pub fn restore(saved: &[WindowEntry], minimize_others: bool) -> Vec<RestoreOutco
     // Starten vor dem Positionieren, damit die Apps parallel laden.
     let mut pending = launch_missing(&entries, &live, &assigned, &mut outcomes);
 
-    // Von hinten nach vorne, damit die gespeicherte Z-Reihenfolge entsteht.
-    for (i, window) in assigned.iter().enumerate().rev() {
+    let mut windows: Vec<Option<HWND>> = vec![None; entries.len()];
+    for (i, window) in assigned.iter().enumerate() {
         if let Some(w) = window {
+            let hwnd = live[*w].hwnd;
+            windows[i] = Some(hwnd);
             outcomes[i] = Some(Outcome::placed(
                 RestoreStatus::Moved,
-                place(live[*w].hwnd, &entries[i]),
+                place(hwnd, &entries[i]),
             ));
         }
     }
-    await_launched(&entries, &live, &mut pending, &mut outcomes);
+    raise_in_order(&entries, &windows);
+    if !pending.is_empty() {
+        await_launched(&entries, &live, &mut pending, &mut outcomes, &mut windows);
+        raise_in_order(&entries, &windows);
+    }
 
     saved
         .iter()
@@ -261,6 +268,7 @@ fn await_launched(
     before: &[LiveWindow],
     pending: &mut Vec<Pending>,
     outcomes: &mut [Option<Outcome>],
+    windows: &mut [Option<HWND>],
 ) {
     while !pending.is_empty() {
         // Splash-Screen verschwunden: weiter auf das Hauptfenster warten.
@@ -269,6 +277,7 @@ fn await_launched(
                 .is_some_and(|(hwnd, _)| !unsafe { IsWindowVisible(hwnd) }.as_bool())
             {
                 p.placed = None;
+                windows[p.index] = None;
                 outcomes[p.index] = None;
             }
         }
@@ -302,6 +311,7 @@ fn await_launched(
                     place(hwnd, &entries[p.index]),
                 ));
                 p.placed = Some((hwnd, Instant::now()));
+                windows[p.index] = Some(hwnd);
             }
         }
 
@@ -353,7 +363,6 @@ fn place(hwnd: HWND, entry: &WindowEntry) -> Result<(), String> {
             move_to(hwnd, entry.rect)?;
         }
     }
-    raise(hwnd)?;
     if is_placed(hwnd, entry) {
         Ok(())
     } else {
@@ -384,26 +393,60 @@ fn place_minimized(hwnd: HWND, entry: &WindowEntry) -> Result<(), String> {
         ..Default::default()
     };
     unsafe { SetWindowPlacement(hwnd, &target) }.map_err(describe_error)?;
-    if wait_until(1000, || is_placed(hwnd, entry)) {
-        Ok(())
-    } else {
-        Err("Fenster ließ sich nicht minimieren".into())
+    if wait_until(500, || is_placed(hwnd, entry)) {
+        return Ok(());
+    }
+    if entry.is_maximized {
+        // Manchmal verwirft Windows WPF_RESTORETOMAXIMIZED. Wird ein maximiertes Fenster
+        // minimiert, setzt Windows das Merkmal selbst.
+        let _ = unsafe { ShowWindowAsync(hwnd, SW_MAXIMIZE) };
+        wait_until(500, || is_zoomed(hwnd) && !is_iconic(hwnd));
+        let _ = unsafe { ShowWindowAsync(hwnd, SW_SHOWMINNOACTIVE) };
+        if wait_until(500, || is_placed(hwnd, entry)) {
+            return Ok(());
+        }
+    }
+    Err("Fenster ließ sich nicht minimieren".into())
+}
+
+/// Stellt die gespeicherte Reihenfolge her, von hinten nach vorne. Erst wenn alle Fenster
+/// stehen, weil sich wiederhergestellte Fenster von selbst nach vorne drängen.
+fn raise_in_order(entries: &[WindowEntry], windows: &[Option<HWND>]) {
+    for (entry, window) in entries.iter().zip(windows).rev() {
+        if let (Some(hwnd), false) = (window, entry.is_minimized) {
+            raise(*hwnd);
+        }
     }
 }
 
 /// Holt ein Fenster nach vorne, ohne ihm den Fokus zu geben. `HWND_TOP` ignoriert Windows,
 /// wenn DeskSnap im Hintergrund ist, also bei Tastenkürzel und Tray. Der kurze Umweg über
 /// „immer im Vordergrund" wirkt auch dann.
-pub fn raise(hwnd: HWND) -> Result<(), String> {
+pub fn raise(hwnd: HWND) {
     let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
     if style & WS_EX_TOPMOST.0 != 0 {
-        return Ok(());
+        return;
     }
-    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+    // Synchron, sonst überholen sich die Fenster verschiedener Apps. Eine App, die nicht
+    // antwortet, würde dabei blockieren und wird deshalb ausgelassen.
+    let responds = unsafe {
+        SendMessageTimeoutW(
+            hwnd,
+            WM_NULL,
+            WPARAM(0),
+            LPARAM(0),
+            SMTO_ABORTIFHUNG,
+            200,
+            None,
+        )
+    };
+    if responds.0 == 0 {
+        return;
+    }
     for order in [HWND_TOPMOST, HWND_NOTOPMOST] {
-        unsafe { SetWindowPos(hwnd, Some(order), 0, 0, 0, 0, flags) }.map_err(describe_error)?;
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        let _ = unsafe { SetWindowPos(hwnd, Some(order), 0, 0, 0, 0, flags) };
     }
-    Ok(())
 }
 
 fn leave_min_max(hwnd: HWND) -> Result<(), String> {
